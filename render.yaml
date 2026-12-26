@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: nano-ai-plant-assistant
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: cd backend && uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      # Optional: Add your Google AI Studio key in the Render Dashboard (Environment tab)
+      # to enable online Google Gemini Vision alongside the built-in 38-class ONNX model.
+      - key: GEMINI_API_KEY
+        sync: false
+      # Optional: If you attach a Render Persistent Disk mounted at /var/data,
+      # uncomment DATA_DIR below so SQLite DB and uploaded leaf images survive redeploys.
+      # - key: DATA_DIR
+      #   value: /var/data

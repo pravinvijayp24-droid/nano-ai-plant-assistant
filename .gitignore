@@ -1,0 +1,38 @@
+# Secrets & environment variables — NEVER commit secrets!
+.env
+backend/.env
+*.env.local
+
+# Python environments & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+backend/.venv/
+.pytest_cache/
+
+# Local runtime database & user-uploaded images
+*.db
+*.sqlite
+*.sqlite3
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Temporary archives & OS files
+frontend/index.zip
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# Editor files
+.vscode/
+.idea/
+
+# Keep the real pre-trained 9.2 MB ONNX model & configs tracked for production!
+!backend/models/plant_disease_model.onnx
+!backend/models/config.json
+!backend/models/preprocessor_config.json
+!backend/models/README.md

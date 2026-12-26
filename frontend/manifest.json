@@ -1,0 +1,55 @@
+{
+  "name": "Nano AI Plant Assistant",
+  "short_name": "Nano AI",
+  "description": "AI-powered plant identification, leaf disease detection, safe medicine guidance, and smart crop protection.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0d4a2a",
+  "background_color": "#dcfce7",
+  "lang": "en",
+  "categories": ["agriculture", "utilities", "education"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scan a Leaf",
+      "short_name": "Scan",
+      "description": "Open the AI Leaf Disease Scanner directly",
+      "url": "/#scan",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Plant History",
+      "short_name": "History",
+      "description": "View your past leaf scan reports",
+      "url": "/#history",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
