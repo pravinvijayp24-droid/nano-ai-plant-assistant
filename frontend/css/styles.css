@@ -1681,6 +1681,83 @@ img {
   box-shadow: 0 0 20px rgba(74, 222, 128, 0.3);
 }
 
+/* ======================== FULL-SCREEN LOGIN GATE ======================== */
+body.auth-locked {
+  overflow: hidden;
+}
+
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background-color: var(--bg-deep);
+  overflow-y: auto;
+}
+
+.auth-gate.hidden {
+  display: none;
+}
+
+.auth-gate-bg {
+  position: fixed;
+  inset: 0;
+  background-image: url("../assets/hero-reference.jpg");
+  background-size: cover;
+  background-position: right center;
+  filter: blur(6px) brightness(0.45) saturate(1.1);
+  transform: scale(1.06);
+  z-index: 0;
+}
+
+.auth-gate-overlay {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(74, 222, 128, 0.22), transparent 45%),
+    radial-gradient(circle at 100% 100%, #06140d 0%, rgba(6, 20, 13, 0.94) 30%, rgba(6, 20, 13, 0.48) 70%),
+    linear-gradient(135deg, rgba(6, 22, 14, 0.85), rgba(7, 30, 18, 0.72));
+  z-index: 1;
+}
+
+.auth-gate-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 430px;
+  padding: 30px 28px;
+  border-radius: 24px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 5px;
+  border-radius: 14px;
+  background: rgba(5, 18, 11, 0.65);
+  border: 1px solid rgba(134, 239, 172, 0.2);
+  margin: 18px 0 18px;
+}
+
+.auth-tab {
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  transition: var(--transition);
+}
+
+.auth-tab.active {
+  background: linear-gradient(135deg, #22c55e, #65d91e);
+  color: #052211;
+  box-shadow: 0 4px 16px rgba(74, 222, 128, 0.3);
+}
+
 /* ======================== MODALS & TOAST ======================== */
 .modal-backdrop {
   position: fixed;

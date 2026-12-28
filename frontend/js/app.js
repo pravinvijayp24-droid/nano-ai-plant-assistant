@@ -1051,19 +1051,46 @@
     );
   }
 
-  // ---------- Auth (Login / Register / Logout) ----------
+  // ---------- Full-Screen Login Gate & Auth (Login / Register / Logout) ----------
+  let gateMode = "login";
+
+  function showAuthGate() {
+    document.body.classList.add("auth-locked");
+    $("authGate")?.classList.remove("hidden");
+  }
+
+  function hideAuthGate() {
+    document.body.classList.remove("auth-locked");
+    $("authGate")?.classList.add("hidden");
+  }
+
+  function setGateMode(mode) {
+    gateMode = mode;
+    const isReg = mode === "register";
+    $("gateTabLogin")?.classList.toggle("active", !isReg);
+    $("gateTabRegister")?.classList.toggle("active", isReg);
+    if ($("gateNameGroup")) $("gateNameGroup").style.display = isReg ? "block" : "none";
+    if ($("gateSubmitBtn")) $("gateSubmitBtn").textContent = isReg ? "Create Account & Open App →" : "Sign In & Open App →";
+    if ($("gateErrorMsg")) $("gateErrorMsg").style.display = "none";
+  }
+
   function updateAuthButton() {
     $("authBtnLabel").textContent = state.user ? `Logout (${state.user.name.split(" ")[0]})` : "Login";
   }
 
   async function restoreSession() {
-    if (!NanoAPI.getToken()) return;
+    if (!NanoAPI.getToken()) {
+      showAuthGate();
+      return;
+    }
     try {
       const res = await NanoAPI.me();
       state.user = res.user;
+      hideAuthGate();
     } catch {
       NanoAPI.setToken("");
       state.user = null;
+      showAuthGate();
     }
     updateAuthButton();
   }
@@ -1255,6 +1282,44 @@
       if (e.target === $("detailModal")) $("detailModal").classList.remove("open");
     });
 
+    // Full-screen Login Gate tabs & form
+    $("gateTabLogin")?.addEventListener("click", () => setGateMode("login"));
+    $("gateTabRegister")?.addEventListener("click", () => setGateMode("register"));
+    $("gateAuthForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = $("gateErrorMsg");
+      const btn = $("gateSubmitBtn");
+      errBox.style.display = "none";
+      const email = $("gateEmail").value.trim();
+      const pass = $("gatePassword").value;
+      const name = $("gateName").value.trim();
+      if (pass.length < 5) {
+        errBox.textContent = "Password must be at least 5 characters long.";
+        errBox.style.display = "block";
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const res = gateMode === "register"
+          ? await NanoAPI.register(name, email, pass)
+          : await NanoAPI.login(email, pass);
+        NanoAPI.setToken(res.token);
+        state.user = res.user;
+        updateAuthButton();
+        hideAuthGate();
+        showToast(`Welcome, ${res.user.name}!`);
+      } catch (err) {
+        if (gateMode === "login" && /invalid email or password/i.test(err.message)) {
+          errBox.innerHTML = `Invalid email or password. <strong>New user?</strong> Tap <strong>Create Account</strong> above to register with this email &amp; 5+ letter password.`;
+        } else {
+          errBox.textContent = err.message;
+        }
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     // Auth modal & actions
     $("authBtn").addEventListener("click", async () => {
       if (state.user) {
@@ -1262,10 +1327,12 @@
         NanoAPI.setToken("");
         state.user = null;
         updateAuthButton();
+        setGateMode("login");
+        showAuthGate();
         showToast("Signed out successfully.");
       } else {
-        setAuthMode("login");
-        $("authModal").classList.add("open");
+        setGateMode("login");
+        showAuthGate();
       }
     });
     $("closeAuthModal").addEventListener("click", () => $("authModal").classList.remove("open"));

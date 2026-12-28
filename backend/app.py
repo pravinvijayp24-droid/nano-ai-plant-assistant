@@ -115,9 +115,9 @@ def serve_service_worker():
 
 
 class RegisterPayload(BaseModel):
-    name: str = Field(..., min_length=2, max_length=80)
+    name: str = Field(default="", max_length=80)
     email: str = Field(..., min_length=5, max_length=120)
-    password: str = Field(..., min_length=6, max_length=128)
+    password: str = Field(..., min_length=5, max_length=128)
 
 
 class LoginPayload(BaseModel):
@@ -482,7 +482,8 @@ def post_activity(payload: ActivityPayload) -> Dict[str, Any]:
 @app.post("/api/auth/register")
 def register(payload: RegisterPayload) -> Dict[str, Any]:
     try:
-        return db.create_user(payload.name, payload.email, payload.password)
+        clean_name = payload.name.strip() or payload.email.split("@")[0].replace(".", " ").title() or "Farmer"
+        return db.create_user(clean_name, payload.email, payload.password)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
