@@ -31,8 +31,10 @@ desktop.ini
 .vscode/
 .idea/
 
-# Keep the real pre-trained 9.2 MB ONNX model & configs tracked for production!
+# Keep the real pre-trained ONNX models & configs tracked for production!
 !backend/models/plant_disease_model.onnx
+!backend/models/imagenet_gate.onnx
+!backend/models/imagenet_classes.txt
 !backend/models/config.json
 !backend/models/preprocessor_config.json
 !backend/models/README.md

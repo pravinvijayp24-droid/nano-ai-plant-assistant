@@ -130,6 +130,10 @@
     historyItem: (id) => requestJson(`/api/history/${id}`),
     deleteHistory: (id) => requestJson(`/api/history/${id}`, { method: "DELETE" }),
     diseaseMap: () => requestJson("/api/disease-map"),
+    nearbyShops: (lat, lng, medicine = "", radius = 12000) =>
+      requestJson(
+        `/api/nearby-shops?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius=${encodeURIComponent(radius)}&medicine=${encodeURIComponent(medicine)}`
+      ),
     sensors: () => requestJson("/api/sensors"),
     addSensor: (payload) =>
       requestJson("/api/sensors", { method: "POST", body: JSON.stringify(payload) }),

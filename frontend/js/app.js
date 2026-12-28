@@ -135,15 +135,17 @@
     const m = state.modelStatus || {};
     if (m.model_loaded) {
       const engineLabel = m.engine === "gemini+onnx"
-        ? "Gemini Vision + ONNX (38 Classes)"
+        ? "Gemini Vision + 2-Stage ONNX"
         : m.engine === "gemini"
         ? "Google Gemini Vision API"
+        : m.leaf_gate_loaded
+        ? `2-Stage AI Gate + ${m.num_classes} Classes`
         : `MobileNetV2 ONNX · ${m.num_classes} Classes`;
       badgeWrap.innerHTML = `<span class="badge badge-green">AI Ready · ${escapeHtml(engineLabel)}</span>`;
       bannerWrap.innerHTML = `
         <div class="alert-banner alert-green">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;"><path d="M20 6L9 17l-5-5"/></svg>
-          <div><strong>Real AI Model Active:</strong> Running <code>${escapeHtml(m.model_file || "plant_disease_model.onnx")}</code> (${escapeHtml(m.architecture || "MobileNetV2")}, ${escapeHtml(m.input_size.join("x"))}, threshold ${Math.round(m.confidence_threshold * 100)}%) with evidence-based medicine &amp; online agricultural reference lookup.</div>
+          <div><strong>2-Stage Real AI Active:</strong> First checks that your photo is a genuine plant leaf (rejects human faces, white paper, screens &amp; objects with <strong>zero medicines</strong>). Then runs <code>${escapeHtml(m.model_file || "plant_disease_model.onnx")}</code> (strict threshold ${Math.round((m.confidence_threshold || 0.72) * 100)}%) across 14 supported crops: Apple, Blueberry, Cherry, Corn, Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry &amp; Tomato.</div>
         </div>
       `;
     } else {
@@ -409,11 +411,90 @@
       `;
     }
 
+    // Stage-1 Rejection: Human face, white paper, screen, wall, or non-plant object
+    if (r.status === "not_a_leaf" || r.is_leaf === false) {
+      return `
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
+          <div style="display:flex; align-items:center; gap:12px;">
+            ${imgUrl ? `<img src="${escapeHtml(imgUrl)}" alt="Rejected image" style="width:62px; height:62px; object-fit:cover; border-radius:12px; border:2px solid rgba(239,68,68,0.65);"/>` : ""}
+            <div>
+              <span class="badge badge-red">Not a Plant Leaf</span>
+              <h3 style="margin-top:4px;">${escapeHtml(r.title || "Please Scan Properly")}</h3>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" type="button" id="rescanBtn">Scan a Leaf Again</button>
+        </div>
+        <div class="alert-banner alert-red">
+          <div>
+            <strong>No Disease Diagnosis &amp; No Medicine Given:</strong><br/>
+            ${escapeHtml(r.message || "This image does not appear to be a valid plant leaf.")}
+          </div>
+        </div>
+        <div class="result-grid">
+          <div class="result-box full">
+            <h4>How to Scan a Leaf Properly</h4>
+            <ul class="result-list">${listHtml(r.action_plan)}</ul>
+          </div>
+          ${renderQualitySection(r.image_quality)}
+        </div>
+      `;
+    }
+
     // Real model result (Healthy, Diseased, or Uncertain)
     const isUncertain = r.status === "uncertain";
     const isHealthy = Boolean(r.is_healthy);
     const badgeClass = isUncertain ? "badge-amber" : isHealthy ? "badge-green" : "badge-red";
-    const badgeLabel = isUncertain ? "Uncertain Result" : isHealthy ? "Healthy" : "Possible Disease Detected";
+    const badgeLabel = isUncertain ? "Unable to Confirm" : isHealthy ? "Healthy" : "Possible Disease Detected";
+
+    if (isUncertain) {
+      const simList = (r.top_predictions || [])
+        .slice(0, 3)
+        .map(
+          (p) => `
+          <div style="margin-bottom:8px;">
+            <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted); margin-bottom:3px;">
+              <span>${escapeHtml(p.plant_name)} — ${escapeHtml(p.disease_name)}</span>
+              <span>${escapeHtml(p.confidence)}%</span>
+            </div>
+            <div style="height:5px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;">
+              <div style="width:${Math.min(100, p.confidence)}%; height:100%; background:#f59e0b; opacity:0.65;"></div>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      return `
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
+          <div style="display:flex; align-items:center; gap:12px;">
+            ${imgUrl ? `<img src="${escapeHtml(imgUrl)}" alt="Unconfirmed leaf" style="width:62px; height:62px; object-fit:cover; border-radius:12px; border:2px solid rgba(245,158,11,0.65);"/>` : ""}
+            <div>
+              <span class="badge badge-amber">Unconfirmed · No Medicine Given</span>
+              <h3 style="margin-top:4px;">Unable to Confirm Reliably &mdash; Please Scan Properly</h3>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" type="button" id="rescanBtn">Scan Again</button>
+        </div>
+        <div class="alert-banner alert-amber">
+          <div>
+            <strong>Why no disease name or medicine is shown:</strong>
+            <ul class="result-list" style="margin-top:6px;">${listHtml(r.uncertain_reasons)}</ul>
+            <p style="margin-top:8px; font-size:0.82rem;"><strong>Safety:</strong> ${escapeHtml(r.medicines_note || "No medicine is recommended until reliably confirmed.")}</p>
+          </div>
+        </div>
+        <div class="result-grid">
+          <div class="result-box full">
+            <h4>How to Get an Accurate Scan</h4>
+            <ul class="result-list">${listHtml(r.action_plan)}</ul>
+          </div>
+          <div class="result-box full">
+            <h4>Supported Built-In Crop Species (14 Crops / 38 Classes)</h4>
+            <p style="font-size:0.84rem; color:var(--text-secondary);">Apple, Blueberry, Cherry, Corn (Maize), Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry, and Tomato. For other plants (e.g., Tulsi, Neem, Banana, Mango, Rice, Hibiscus), add a free <code>GEMINI_API_KEY</code> in Render environment settings.</p>
+          </div>
+          ${simList ? `<div class="result-box full"><h4>Low-Confidence Visual Similarity (NOT a Diagnosis)</h4>${simList}</div>` : ""}
+          ${renderQualitySection(r.image_quality)}
+        </div>
+      `;
+    }
 
     const topPredsHtml = (r.top_predictions || [])
       .slice(0, 4)
@@ -522,6 +603,7 @@
           <h4>F. Recommended Medicines &amp; Treatment Options</h4>
           <ul class="result-list">${listHtml(r.treatments)}</ul>
           ${medsHtml}
+          ${(r.recommended_medicines || []).length ? `<div style="margin-top:12px;"><button class="btn btn-primary btn-sm" type="button" id="findShopsFromReportBtn">Find Nearby Medicine Shops on Map &rarr;</button></div>` : ""}
           ${r.medicines_note ? `<p style="margin-top:10px; font-size:0.8rem; color:#fde68a;"><strong>Safety Note:</strong> ${escapeHtml(r.medicines_note)}</p>` : ""}
         </div>
 
@@ -540,6 +622,104 @@
   function attachReportActions(report) {
     const btn = $("printReportBtn");
     if (btn) btn.addEventListener("click", () => printDiagnosisReport(report));
+    const rescan = $("rescanBtn");
+    if (rescan) {
+      rescan.addEventListener("click", () => {
+        clearSelectedFile();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+    const shopBtn = $("findShopsFromReportBtn");
+    if (shopBtn) {
+      shopBtn.addEventListener("click", () => {
+        const kw = report.find_shops_keyword || "";
+        navigateTo("map");
+        setTimeout(() => {
+          const inp = $("shopMedicineInput");
+          if (inp && kw) inp.value = kw;
+          triggerFindNearbyShops();
+        }, 300);
+      });
+    }
+  }
+
+  function triggerFindNearbyShops() {
+    const statusEl = $("nearbyShopsStatus");
+    const grid = $("nearbyShopsGrid");
+    const medInput = $("shopMedicineInput");
+    const medicine = medInput ? medInput.value.trim() : "";
+
+    if (!navigator.geolocation) {
+      statusEl.innerHTML = `<span style="color:#fca5a5;">Geolocation is not supported by your browser.</span>`;
+      return;
+    }
+
+    statusEl.innerHTML = `<span style="color:var(--neon);">Requesting your location &amp; searching real nearby agricultural medicine shops...</span>`;
+    grid.innerHTML = "";
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        try {
+          const data = await NanoAPI.nearbyShops(latitude, longitude, medicine);
+          const shops = data.shops || [];
+          NanoMap.plotNearbyShops(shops, latitude, longitude);
+
+          const gmapsLink = `<a href="${escapeHtml(data.google_maps_search_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="margin-left:8px;">Open All in Google Maps &nearr;</a>`;
+
+          if (!shops.length) {
+            statusEl.innerHTML = `
+              <div class="alert-banner alert-amber" style="margin:0; justify-content:space-between; flex-wrap:wrap;">
+                <div>No agricultural shops were tagged within ${escapeHtml(data.radius_km)} km on OpenStreetMap. Use Google Maps to view all registered local pesticide/fertilizer dealers near you!</div>
+                ${gmapsLink}
+              </div>`;
+            return;
+          }
+
+          statusEl.innerHTML = `
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+              <span>Found <strong>${shops.length}</strong> real shop(s) within ${escapeHtml(data.radius_km)} km via OpenStreetMap. <small style="color:var(--text-muted);">${escapeHtml(data.disclaimer)}</small></span>
+              ${gmapsLink}
+            </div>`;
+
+          grid.innerHTML = shops
+            .map(
+              (s, idx) => `
+              <div class="med-card glass" style="padding:14px; gap:6px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                  <strong style="font-size:0.9rem; color:#fff;">${escapeHtml(s.name)}</strong>
+                  <span class="badge badge-amber">${escapeHtml(s.distance_km)} km</span>
+                </div>
+                <div style="font-size:0.75rem; color:var(--neon);">${escapeHtml(s.category)}</div>
+                <div style="font-size:0.76rem; color:var(--text-secondary);">${escapeHtml(s.address)}</div>
+                ${s.phone ? `<div style="font-size:0.75rem; color:#bbf7d0;">Phone: ${escapeHtml(s.phone)}</div>` : ""}
+                ${s.opening_hours ? `<div style="font-size:0.72rem; color:var(--text-muted);">Hours: ${escapeHtml(s.opening_hours)}</div>` : ""}
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                  <button class="btn btn-secondary btn-sm" type="button" data-focus-shop="${idx}">Show Pin</button>
+                  <a class="btn btn-primary btn-sm" href="${escapeHtml(s.directions_url)}" target="_blank" rel="noopener noreferrer">Directions &nearr;</a>
+                </div>
+              </div>`
+            )
+            .join("");
+
+          grid.querySelectorAll("[data-focus-shop]").forEach((b) => {
+            b.addEventListener("click", () => {
+              const s = shops[Number(b.dataset.focusShop)];
+              if (s) {
+                NanoMap.focusShop(s.lat, s.lng, Number(b.dataset.focusShop));
+                $("diseaseMap")?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }
+            });
+          });
+        } catch (err) {
+          statusEl.innerHTML = `<span style="color:#fca5a5;">Could not search shops: ${escapeHtml(err.message)}</span>`;
+        }
+      },
+      () => {
+        statusEl.innerHTML = `<div class="alert-banner alert-amber" style="margin:0;">Location permission denied. Allow location access in your browser to show nearby agricultural medicine shops.</div>`;
+      },
+      { enableHighAccuracy: true, timeout: 12000 }
+    );
   }
 
   function printDiagnosisReport(r) {
@@ -1019,6 +1199,9 @@
       state.medCategory = chip.dataset.cat;
       loadMedicines();
     });
+
+    // Map nearby medicine shop finder
+    $("findNearbyShopsBtn")?.addEventListener("click", triggerFindNearbyShops);
 
     // Map voluntary geolocation
     $("locateUserBtn").addEventListener("click", () => {

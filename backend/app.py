@@ -27,6 +27,7 @@ from knowledge_base import (
     get_recommended_medicines,
 )
 from model_loader import PlantDiseaseModelManager
+from nearby_shops import find_nearby_shops
 
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
@@ -248,21 +249,76 @@ async def predict_leaf(
         )
         return {**report, "scan_id": saved_record["id"], "image_url": image_url, "created_at": saved_record["created_at"]}
 
-    # Enrich real prediction with evidence-based agricultural guidance + medicines + online refs
+    # Enrich prediction with strict safety gating:
+    # NEVER show disease guesses or medicines for non-leaf or low-confidence images!
     plant_name = raw_result["plant_name"]
     disease_name = raw_result["disease_name"]
     is_healthy = raw_result["is_healthy"]
-    is_uncertain = raw_result["status"] == "uncertain"
+    status = raw_result["status"]
+    is_not_leaf = status == "not_a_leaf"
+    is_uncertain = status == "uncertain"
     gemini_g = raw_result.get("gemini_guidance")
 
-    # Always pull closest verified protection/medicine info & online Google links for the top match
-    kb = get_disease_profile(disease_name, is_healthy)
-    recommended_meds = get_recommended_medicines(disease_name, is_healthy)
-    online_refs = build_online_references(plant_name, disease_name, is_healthy)
-
-    if gemini_g:
+    if is_not_leaf:
         report = {
             **raw_result,
+            "is_leaf": False,
+            "disclaimer": "This image was rejected because it does not appear to be a valid plant leaf. No disease diagnosis or medicine is provided.",
+            "affected_parts": "",
+            "impact": "",
+            "symptoms": [],
+            "prevention": [],
+            "treatments": [],
+            "medicines_note": "",
+            "recommended_medicines": [],
+            "online_references": {},
+            "action_plan": [
+                "Hold one clear plant leaf directly in front of the camera (fill most of the frame).",
+                "Use natural daylight — avoid dark rooms, harsh glare, or blurry motion.",
+                "Do NOT scan human faces, hands, white paper, books, computer screens, or screenshots.",
+                "Re-upload a clean close-up photo of the affected leaf surface and tap ANALYSE WITH AI.",
+            ],
+        }
+    elif is_uncertain:
+        report = {
+            **raw_result,
+            "is_leaf": True,
+            "disclaimer": "Unable to reliably confirm the exact plant species or disease. To prevent giving the wrong diagnosis or wrong medicine, NO medicine is recommended.",
+            "affected_parts": "",
+            "impact": "",
+            "symptoms": [],
+            "prevention": [
+                "Place one single leaf against a plain neutral background in bright daylight.",
+                "Make sure spots, veins, and edges are sharp and uncropped (avoid watermarks or browser bars).",
+                "Our built-in offline ONNX model is trained on 14 crop species: Apple, Blueberry, Cherry, Corn (Maize), Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry, and Tomato.",
+            ],
+            "treatments": [],
+            "medicines_note": "No medicine is recommended until the plant species and disease are reliably confirmed. Consult a local agricultural officer (KVK) for confirmation.",
+            "recommended_medicines": [],
+            "online_references": {
+                "search_links": [
+                    {
+                        "label": "Consult KVK / Agricultural Extension Guidance",
+                        "url": "https://www.google.com/search?q=nearest+Krishi+Vigyan+Kendra+plant+disease+clinic+India",
+                    }
+                ],
+                "wikipedia_summary": None,
+                "wikipedia_url": None,
+            },
+            "action_plan": [
+                "Crop tightly onto the single affected leaf and re-scan in bright daylight.",
+                "If this is a different species (e.g., Tulsi, Neem, Banana, Mango, Hibiscus, Rice), configure GEMINI_API_KEY on the server to enable open-vocabulary online AI recognition.",
+                "Do NOT apply any chemical pesticide based on an unconfirmed scan — consult a local agronomist or KVK.",
+            ],
+        }
+    elif gemini_g:
+        kb = get_disease_profile(disease_name, is_healthy)
+        recommended_meds = get_recommended_medicines(disease_name, is_healthy)
+        online_refs = build_online_references(plant_name, disease_name, is_healthy)
+        shop_keyword = recommended_meds[0]["name"].split("(")[0].strip() if recommended_meds else ""
+        report = {
+            **raw_result,
+            "is_leaf": True,
             "disclaimer": "Preliminary online AI screening result (Google Gemini Vision) — NOT a confirmed lab diagnosis. Verify with an agricultural expert before chemical interventions.",
             "affected_parts": gemini_g.get("affected_parts") or kb["affected_parts"],
             "impact": gemini_g.get("impact") or kb["impact"],
@@ -272,36 +328,17 @@ async def predict_leaf(
             "medicines_note": gemini_g.get("medicines_note") or kb["medicines_note"],
             "action_plan": gemini_g.get("action_plan") or kb["action_plan"],
             "recommended_medicines": recommended_meds,
-            "online_references": online_refs,
-        }
-    elif is_uncertain:
-        # Still provide helpful preliminary guidance tied to the top predicted candidate,
-        # clearly flagged as low-confidence so the farmer knows what to check and verify online!
-        report = {
-            **raw_result,
-            "disclaimer": "Low-confidence screening — the image may have borders/background or show an unsupported species. Confirm visually and consult an agricultural expert before spraying chemicals.",
-            "affected_parts": kb["affected_parts"],
-            "impact": kb["impact"],
-            "symptoms": kb["symptoms"],
-            "prevention": [
-                "Capture a close-up daylight photo showing ONLY the leaf (avoid browser bars, watermarks, or white screenshot margins).",
-                *kb["prevention"],
-            ],
-            "treatments": [
-                "Do NOT spray strong chemical pesticides solely on a low-confidence match — verify symptoms first.",
-                *kb["treatments"],
-            ],
-            "medicines_note": kb["medicines_note"],
-            "action_plan": [
-                "Crop tightly onto the leaf lesion and re-scan for higher confidence.",
-                *kb["action_plan"],
-            ],
-            "recommended_medicines": recommended_meds,
+            "find_shops_keyword": shop_keyword,
             "online_references": online_refs,
         }
     else:
+        kb = get_disease_profile(disease_name, is_healthy)
+        recommended_meds = get_recommended_medicines(disease_name, is_healthy)
+        online_refs = build_online_references(plant_name, disease_name, is_healthy)
+        shop_keyword = recommended_meds[0]["name"].split("(")[0].strip() if recommended_meds else ""
         report = {
             **raw_result,
+            "is_leaf": True,
             "disclaimer": "Preliminary AI-assisted screening result — NOT a confirmed laboratory or agronomic diagnosis. Consult a qualified agricultural expert before major chemical interventions.",
             "affected_parts": kb["affected_parts"],
             "impact": kb["impact"],
@@ -311,6 +348,7 @@ async def predict_leaf(
             "medicines_note": kb["medicines_note"],
             "action_plan": kb["action_plan"],
             "recommended_medicines": recommended_meds,
+            "find_shops_keyword": shop_keyword,
             "online_references": online_refs,
         }
 
@@ -368,6 +406,16 @@ def get_disease_map() -> Dict[str, Any]:
         "disclaimer": "These markers show regional historical crop-disease reference profiles from agricultural institutions — NOT live disease outbreak reports.",
         "regions": REGIONAL_REFERENCE_DATA,
     }
+
+
+@app.get("/api/nearby-shops")
+def get_nearby_shops(
+    lat: float = Query(..., ge=-90, le=90),
+    lng: float = Query(..., ge=-180, le=180),
+    radius: int = Query(default=12000, ge=1000, le=35000),
+    medicine: str = Query(default=""),
+) -> Dict[str, Any]:
+    return find_nearby_shops(lat=lat, lng=lng, radius_m=radius, medicine=medicine)
 
 
 @app.get("/api/sensors")

@@ -5,6 +5,7 @@
 (function (global) {
   let mapInstance = null;
   let markers = {};
+  let shopMarkers = [];
   let userMarker = null;
 
   function renderOfflineFallback(container, regions) {
@@ -82,6 +83,67 @@
     if (markers[region.id]) markers[region.id].openPopup();
   }
 
+  function plotNearbyShops(shops, userLat, userLng) {
+    if (!mapInstance || typeof L === "undefined") return;
+    shopMarkers.forEach((m) => mapInstance.removeLayer(m));
+    shopMarkers = [];
+
+    const boundsPts = [];
+    if (typeof userLat === "number" && typeof userLng === "number") {
+      if (userMarker) mapInstance.removeLayer(userMarker);
+      userMarker = L.circleMarker([userLat, userLng], {
+        radius: 9,
+        fillColor: "#2dd4bf",
+        color: "#ffffff",
+        weight: 2,
+        fillOpacity: 0.95,
+      })
+        .addTo(mapInstance)
+        .bindPopup("<strong>Your Current Location</strong>");
+      boundsPts.push([userLat, userLng]);
+    }
+
+    (shops || []).forEach((s) => {
+      const m = L.circleMarker([s.lat, s.lng], {
+        radius: 9,
+        fillColor: "#f97316",
+        color: "#fff7ed",
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.95,
+      }).addTo(mapInstance);
+
+      const phoneLine = s.phone ? `<p style="margin:2px 0; font-size:11.5px;"><strong>Phone:</strong> ${s.phone}</p>` : "";
+      const hoursLine = s.opening_hours ? `<p style="margin:2px 0; font-size:11px; color:#cbd5e1;"><strong>Hours:</strong> ${s.opening_hours}</p>` : "";
+      m.bindPopup(`
+        <div style="min-width:220px;">
+          <span style="display:inline-block; background:#f97316; color:#fff; font-size:10px; padding:2px 7px; border-radius:99px; margin-bottom:4px;">Agri / Medicine Shop</span><br/>
+          <strong style="font-size:14px; color:#fff;">${s.name}</strong><br/>
+          <span style="font-size:11.5px; color:#86efac;">${s.category} &middot; ${s.distance_km} km away</span>
+          <p style="margin:4px 0 2px; font-size:11.5px; color:#e2e8f0;">${s.address}</p>
+          ${phoneLine}
+          ${hoursLine}
+          <a href="${s.directions_url}" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-top:6px; padding:4px 10px; background:#22c55e; color:#052211; font-weight:700; font-size:11.5px; border-radius:99px; text-decoration:none;">Get Directions &nearr;</a>
+        </div>
+      `);
+      shopMarkers.push(m);
+      boundsPts.push([s.lat, s.lng]);
+    });
+
+    if (boundsPts.length >= 2) {
+      mapInstance.fitBounds(boundsPts, { padding: [40, 40], maxZoom: 14 });
+    } else if (boundsPts.length === 1) {
+      mapInstance.setView(boundsPts[0], 12, { animate: true });
+    }
+    if (shopMarkers.length > 0) shopMarkers[0].openPopup();
+  }
+
+  function focusShop(lat, lng, idx) {
+    if (!mapInstance) return;
+    mapInstance.setView([lat, lng], 15, { animate: true });
+    if (shopMarkers[idx]) shopMarkers[idx].openPopup();
+  }
+
   async function locateAndCheckWeather(onStatus) {
     if (!navigator.geolocation) {
       onStatus("error", "Geolocation is not supported by your browser.");
@@ -151,5 +213,5 @@
     );
   }
 
-  global.NanoMap = { initMap, focusRegion, locateAndCheckWeather };
+  global.NanoMap = { initMap, focusRegion, locateAndCheckWeather, plotNearbyShops, focusShop };
 })(window);

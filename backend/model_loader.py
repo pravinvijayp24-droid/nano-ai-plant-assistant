@@ -25,9 +25,13 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageOps
 
+from leaf_validator import LeafValidator
+
 BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models"
-DEFAULT_CONFIDENCE_THRESHOLD = 0.50
+DEFAULT_CONFIDENCE_THRESHOLD = 0.72
+MIN_TOP2_MARGIN = 0.15
+MAX_NORMALIZED_ENTROPY = 0.50
 ONNX_CANDIDATES = ["plant_disease_model.onnx", "model.onnx"]
 KERAS_CANDIDATES = ["plant_disease_model.keras", "plant_disease_model.h5", "model.keras", "model.h5"]
 
@@ -200,6 +204,7 @@ class PlantDiseaseModelManager:
         self.load_error: Optional[str] = None
         self.onnxruntime_available: bool = False
         self.tensorflow_available: bool = False
+        self.leaf_validator = LeafValidator()
         self._attempt_load()
 
     @property
@@ -351,10 +356,16 @@ class PlantDiseaseModelManager:
             "num_classes": len(self.classes) if self.classes else 38,
             "labels_file": str(self.labels_path.name) if self.labels_path else None,
             "onnxruntime_available": self.onnxruntime_available,
+            "leaf_gate_loaded": self.leaf_validator.gate_model_loaded,
             "tensorflow_available": self.tensorflow_available,
             "confidence_threshold": DEFAULT_CONFIDENCE_THRESHOLD,
+            "supported_crops": [
+                "Apple", "Blueberry", "Cherry", "Corn (Maize)", "Grape", "Orange",
+                "Peach", "Bell Pepper", "Potato", "Raspberry", "Soybean", "Squash",
+                "Strawberry", "Tomato",
+            ],
             "status_message": (
-                f"Real AI active: {self.architecture} ({len(self.classes)} classes)"
+                f"2-Stage AI Active: {'ImageNet Leaf Gate + ' if self.leaf_validator.gate_model_loaded else ''}{self.architecture} ({len(self.classes)} classes)"
                 + (" + Google Gemini Vision" if self.gemini_configured else "")
                 if self.engine != "none"
                 else ("Google Gemini Vision API active" if self.gemini_configured else self.load_error)
@@ -489,6 +500,32 @@ class PlantDiseaseModelManager:
     def predict(self, image_path: Path, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> Dict[str, Any]:
         quality = analyze_image_quality(image_path)
 
+        # ---- STAGE 1: Real Non-Leaf / Human Face / Paper / Screenshot / Object Gate ----
+        gate = self.leaf_validator.validate(image_path)
+        if not gate["is_leaf"]:
+            return {
+                "status": "not_a_leaf",
+                "is_leaf": False,
+                "model_loaded": True,
+                "engine": "imagenet_gate",
+                "reason_code": gate["reason_code"],
+                "title": gate["title"],
+                "message": gate["message"],
+                "plant_name": "Not a Plant Leaf",
+                "disease_name": "Please Scan Properly",
+                "is_healthy": False,
+                "classification": "Invalid Image",
+                "confidence": None,
+                "top_predictions": [],
+                "imagenet_top5": gate.get("imagenet_top5", []),
+                "image_quality": quality,
+                "model_info": {
+                    "model_file": "imagenet_gate.onnx" if gate.get("gate_model_loaded") else "CV Leaf Validator",
+                    "architecture": "Stage-1 Non-Leaf Gate (ImageNet MobileNetV2 + CV Checks)",
+                    "num_classes": 1000 if gate.get("gate_model_loaded") else "CV rules",
+                },
+            }
+
         # Prefer online Gemini Vision if the user explicitly configured a Gemini API key
         if self.gemini_configured:
             try:
@@ -496,7 +533,6 @@ class PlantDiseaseModelManager:
                 if gem_res:
                     return gem_res
             except Exception as exc:
-                # Fall back seamlessly to local ONNX neural network if Gemini errors/offline
                 print(f"[WARN] Gemini Vision fallback to local model: {exc}")
 
         if self.engine == "none":
@@ -511,6 +547,7 @@ class PlantDiseaseModelManager:
                 "image_quality": quality,
             }
 
+        # ---- STAGE 2: Plant Disease Neural Network Inference ----
         if self.engine == "onnx" and self.onnx_session is not None:
             batch = self._preprocess_onnx(image_path)
             raw_out = self.onnx_session.run(None, {self.onnx_input_name: batch})[0]
@@ -538,7 +575,11 @@ class PlantDiseaseModelManager:
             })
 
         best_idx = int(top_indices[0])
+        second_idx = int(top_indices[1]) if len(top_indices) > 1 else best_idx
         best_prob = float(probs[best_idx])
+        second_prob = float(probs[second_idx]) if second_idx != best_idx else 0.0
+        margin = best_prob - second_prob
+
         best_raw = self.classes[best_idx]
         plant_name, disease_name, is_healthy = _parse_class_label(best_raw)
 
@@ -550,38 +591,41 @@ class PlantDiseaseModelManager:
         uncertain_reasons: List[str] = []
         if best_prob < threshold:
             uncertain_reasons.append(
-                f"Top model confidence ({best_prob * 100:.1f}%) is below the reliability threshold ({threshold * 100:.0f}%). "
-                "Try cropping tightly to the leaf surface without browser bars or white borders."
+                f"Confidence ({best_prob * 100:.1f}%) is below our reliability threshold ({threshold * 100:.0f}%). "
+                "This may be a plant species outside our 14 supported crops, or the leaf photo needs better framing."
             )
-        if not quality["likely_contains_foliage"]:
+        if margin < MIN_TOP2_MARGIN:
             uncertain_reasons.append(
-                "Very little leaf tissue detected. Upload a close-up photo of a single leaf."
+                f"The AI's top two guesses are too close ({best_prob * 100:.1f}% vs {second_prob * 100:.1f}%)."
             )
-        if normalized_entropy > 0.78:
+        if normalized_entropy > MAX_NORMALIZED_ENTROPY:
             uncertain_reasons.append(
-                "Probability is spread across multiple classes (ambiguous leaf/background)."
+                "Prediction probabilities are spread across too many classes (ambiguous or unsupported plant species)."
             )
 
         is_uncertain = len(uncertain_reasons) > 0
 
         return {
             "status": "uncertain" if is_uncertain else "success",
+            "is_leaf": True,
             "model_loaded": True,
             "engine": self.engine,
-            "raw_label": best_raw,
-            "plant_name": plant_name,
-            "disease_name": disease_name,
-            "is_healthy": is_healthy,
+            "raw_label": None if is_uncertain else best_raw,
+            "plant_name": "Unconfirmed Plant" if is_uncertain else plant_name,
+            "disease_name": "Unable to Confirm Reliably — Please Scan Properly" if is_uncertain else disease_name,
+            "is_healthy": False if is_uncertain else is_healthy,
             "classification": "Uncertain" if is_uncertain else ("Healthy" if is_healthy else "Diseased"),
             "confidence": round(best_prob * 100.0, 2),
             "confidence_threshold": round(threshold * 100.0, 1),
+            "top2_margin": round(margin * 100.0, 1),
             "normalized_entropy": round(normalized_entropy, 3),
             "uncertain_reasons": uncertain_reasons,
             "top_predictions": top_k,
             "image_quality": quality,
+            "imagenet_top5": gate.get("imagenet_top5", []),
             "model_info": {
                 "model_file": self.model_path.name if self.model_path else None,
-                "architecture": self.architecture,
+                "architecture": f"2-Stage: ImageNet Gate + {self.architecture}" if gate.get("gate_model_loaded") else self.architecture,
                 "num_classes": len(self.classes),
             },
         }
