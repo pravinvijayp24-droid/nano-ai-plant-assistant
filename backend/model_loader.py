@@ -508,6 +508,7 @@ class PlantDiseaseModelManager:
                 "is_leaf": False,
                 "model_loaded": True,
                 "engine": "imagenet_gate",
+                "raw_label": None,
                 "reason_code": gate["reason_code"],
                 "title": gate["title"],
                 "message": gate["message"],

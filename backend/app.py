@@ -355,12 +355,12 @@ async def predict_leaf(
     saved_record = db.save_scan(
         image_filename=safe_name,
         image_url=image_url,
-        plant_name=raw_result["plant_name"],
+        plant_name=raw_result.get("plant_name", "Unknown"),
         disease_name=disease_name,
-        classification=raw_result["classification"],
-        confidence=raw_result["confidence"],
+        classification=raw_result.get("classification", "Uncertain"),
+        confidence=raw_result.get("confidence"),
         model_loaded=True,
-        raw_label=raw_result["raw_label"],
+        raw_label=raw_result.get("raw_label"),
         report=report,
         user_id=user_id,
     )
