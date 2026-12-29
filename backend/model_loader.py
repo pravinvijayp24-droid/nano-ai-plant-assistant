@@ -29,9 +29,9 @@ from leaf_validator import LeafValidator
 
 BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models"
-DEFAULT_CONFIDENCE_THRESHOLD = 0.72
-MIN_TOP2_MARGIN = 0.15
-MAX_NORMALIZED_ENTROPY = 0.50
+DEFAULT_CONFIDENCE_THRESHOLD = 0.45
+MIN_TOP2_MARGIN = 0.08
+MAX_NORMALIZED_ENTROPY = 0.72
 ONNX_CANDIDATES = ["plant_disease_model.onnx", "model.onnx"]
 KERAS_CANDIDATES = ["plant_disease_model.keras", "plant_disease_model.h5", "model.keras", "model.h5"]
 

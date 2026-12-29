@@ -224,9 +224,13 @@ class LeafValidator:
                     if _matches_any(lbl, PAPER_SCREEN_KEYWORDS):
                         paper_screen_prob += p
 
-        # --- Strict Multi-Signal Rejection Rules ---
-        # 1) Too dark / extremely blurry
-        if px["brightness"] < 38:
+        # --- Calibrated Multi-Signal Rejection Rules ---
+        # Designed to strictly reject faces, paper, blank walls, screens, and objects
+        # while NEVER falsely blocking real smartphone photos of leaves (even held in hand
+        # or placed on a bright table, or heavily spotted/brown diseased leaves).
+
+        # 1) Too dark
+        if px["brightness"] < 30:
             return self._reject(
                 reason_code="too_dark",
                 title="Image Is Too Dark — Please Scan Properly",
@@ -234,11 +238,11 @@ class LeafValidator:
                 px=px, top5=top5,
             )
 
-        # 2) Human face / person / hand / clothing detected
+        # 2) Human face / portrait / selfie (allows a hand holding a leaf if real leaf fills center)
         if (
-            human_prob >= 0.20
-            or (px["center_skin_pct"] >= 26.0 and px["center_green_pct"] < 18.0)
-            or (px["skin_pct"] >= 32.0 and px["green_pct"] < 20.0)
+            (human_prob >= 0.32 and px["center_leaf_pct"] < 28.0)
+            or (px["center_skin_pct"] >= 34.0 and px["center_green_pct"] < 12.0 and px["center_leaf_pct"] < 24.0)
+            or (px["skin_pct"] >= 42.0 and px["green_pct"] < 12.0)
         ):
             detected_hint = next((t["label"] for t in top5 if _matches_any(t["label"], HUMAN_KEYWORDS)), "human skin/face")
             return self._reject(
@@ -248,11 +252,12 @@ class LeafValidator:
                 px=px, top5=top5,
             )
 
-        # 3) White paper / document / notebook / screenshot / screen detected
+        # 3) White paper / document / notebook / screenshot / blank surface
+        # Always allow a real leaf photographed on top of a white sheet or table!
         if (
-            (paper_screen_prob >= 0.18 and botanical_prob < 0.25)
-            or (px["white_pct"] >= 62.0 and px["leaf_pct"] < 22.0)
-            or (px["neutral_pct"] >= 78.0 and px["leaf_pct"] < 14.0)
+            (paper_screen_prob >= 0.28 and botanical_prob < 0.15 and px["center_leaf_pct"] < 14.0)
+            or (px["white_pct"] >= 68.0 and px["center_leaf_pct"] < 14.0)
+            or (px["neutral_pct"] >= 82.0 and px["center_leaf_pct"] < 12.0)
         ):
             detected_hint = next((t["label"] for t in top5 if _matches_any(t["label"], PAPER_SCREEN_KEYWORDS)), "paper/blank surface")
             return self._reject(
@@ -262,15 +267,15 @@ class LeafValidator:
                 px=px, top5=top5,
             )
 
-        # 4) General non-plant object recognized confidently by ImageNet (cup, phone, car, wall, bag, dog, shoe, etc.)
+        # 4) Confident non-plant object recognized by ImageNet (cup, car, dog, shoe, laptop, etc.)
         if self.gate_model_loaded and top5:
             top1_lbl = top5[0]["label"]
             top1_conf = top5[0]["confidence"] / 100.0
             if (
-                top1_conf >= 0.25
+                top1_conf >= 0.45
                 and not _matches_any(top1_lbl, BOTANICAL_KEYWORDS)
-                and botanical_prob < 0.12
-                and px["center_green_pct"] < 22.0
+                and botanical_prob < 0.10
+                and px["center_leaf_pct"] < 20.0
             ):
                 return self._reject(
                     reason_code="non_plant_object",
@@ -279,17 +284,17 @@ class LeafValidator:
                     px=px, top5=top5,
                 )
 
-        # 5) Insufficient botanical leaf tissue (in both full image and center frame)
-        if px["leaf_pct"] < 14.0 and px["center_leaf_pct"] < 18.0:
+        # 5) Almost zero botanical leaf tissue (allows diseased brown/yellow leaves & bright backgrounds)
+        if px["leaf_pct"] < 6.0 and px["center_leaf_pct"] < 12.0:
             return self._reject(
                 reason_code="not_a_leaf",
                 title="No Plant Leaf Detected — Please Scan Properly",
-                message="Very little green/yellow/brown plant leaf tissue was found in the center of this photo. No disease or medicine is recommended.",
+                message="Very little green/yellow/brown plant leaf tissue was found in this photo. Place a single leaf in the center and scan again.",
                 px=px, top5=top5,
             )
 
-        # 6) Very blurry leaf photo
-        if px["sharpness"] < 30.0:
+        # 6) Extremely blurry photo
+        if px["sharpness"] < 20.0:
             return self._reject(
                 reason_code="too_blurry",
                 title="Photo Is Too Blurry — Please Scan Properly",

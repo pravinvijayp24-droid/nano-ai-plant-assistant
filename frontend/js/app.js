@@ -145,7 +145,7 @@
       bannerWrap.innerHTML = `
         <div class="alert-banner alert-green">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;"><path d="M20 6L9 17l-5-5"/></svg>
-          <div><strong>2-Stage Real AI Active:</strong> First checks that your photo is a genuine plant leaf (rejects human faces, white paper, screens &amp; objects with <strong>zero medicines</strong>). Then runs <code>${escapeHtml(m.model_file || "plant_disease_model.onnx")}</code> (strict threshold ${Math.round((m.confidence_threshold || 0.72) * 100)}%) across 14 supported crops: Apple, Blueberry, Cherry, Corn, Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry &amp; Tomato.</div>
+          <div><strong>2-Stage Real AI Active:</strong> First checks that your photo is a genuine plant leaf (rejects human faces, white paper, screens &amp; objects with <strong>zero medicines</strong>). Then runs <code>${escapeHtml(m.model_file || "plant_disease_model.onnx")}</code> (threshold ${Math.round((m.confidence_threshold || 0.45) * 100)}%) across 14 supported crops: Apple, Blueberry, Cherry, Corn, Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry &amp; Tomato.</div>
         </div>
       `;
     } else {
@@ -444,7 +444,14 @@
     const isUncertain = r.status === "uncertain";
     const isHealthy = Boolean(r.is_healthy);
     const badgeClass = isUncertain ? "badge-amber" : isHealthy ? "badge-green" : "badge-red";
-    const badgeLabel = isUncertain ? "Unable to Confirm" : isHealthy ? "Healthy" : "Possible Disease Detected";
+      const isHighConf = (r.confidence || 0) >= 75;
+      const badgeLabel = isUncertain
+        ? "Unable to Confirm"
+        : isHealthy
+        ? "Healthy"
+        : isHighConf
+        ? "Possible Disease Detected"
+        : "Preliminary Match (Verify Visually)";
 
     if (isUncertain) {
       const simList = (r.top_predictions || [])
