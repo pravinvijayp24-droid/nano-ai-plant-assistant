@@ -440,18 +440,27 @@
       `;
     }
 
-    // Real model result (Healthy, Diseased, or Uncertain)
+    // Real model result (Healthy, Diseased, Visual Screening, or Uncertain)
     const isUncertain = r.status === "uncertain";
+    const isVisual = r.status === "visual_screening";
     const isHealthy = Boolean(r.is_healthy);
-    const badgeClass = isUncertain ? "badge-amber" : isHealthy ? "badge-green" : "badge-red";
-      const isHighConf = (r.confidence || 0) >= 75;
-      const badgeLabel = isUncertain
-        ? "Unable to Confirm"
-        : isHealthy
-        ? "Healthy"
-        : isHighConf
-        ? "Possible Disease Detected"
-        : "Preliminary Match (Verify Visually)";
+    const badgeClass = isVisual
+      ? "badge-amber"
+      : isUncertain
+      ? "badge-amber"
+      : isHealthy
+      ? "badge-green"
+      : "badge-red";
+    const isHighConf = (r.confidence || 0) >= 75;
+    const badgeLabel = isVisual
+      ? "Preliminary Visual Leaf Screening"
+      : isUncertain
+      ? "Unable to Confirm"
+      : isHealthy
+      ? "Healthy"
+      : isHighConf
+      ? "Possible Disease Detected"
+      : "Preliminary Match (Verify Visually)";
 
     if (isUncertain) {
       const simList = (r.top_predictions || [])
@@ -503,21 +512,23 @@
       `;
     }
 
-    const topPredsHtml = (r.top_predictions || [])
-      .slice(0, 4)
-      .map(
-        (p) => `
-        <div style="margin-bottom:8px;">
-          <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:3px;">
-            <span>${escapeHtml(p.plant_name)} — ${escapeHtml(p.disease_name)}</span>
-            <strong>${escapeHtml(p.confidence)}%</strong>
-          </div>
-          <div style="height:6px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;">
-            <div style="width:${Math.min(100, p.confidence)}%; height:100%; background:${p.is_healthy ? "#4ade80" : "#f59e0b"};"></div>
-          </div>
-        </div>`
-      )
-      .join("");
+    const topPredsHtml = isVisual
+      ? ""
+      : (r.top_predictions || [])
+          .slice(0, 4)
+          .map(
+            (p) => `
+            <div style="margin-bottom:8px;">
+              <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:3px;">
+                <span>${escapeHtml(p.plant_name)} — ${escapeHtml(p.disease_name)}</span>
+                <strong>${escapeHtml(p.confidence)}%</strong>
+              </div>
+              <div style="height:6px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;">
+                <div style="width:${Math.min(100, p.confidence)}%; height:100%; background:${p.is_healthy ? "#4ade80" : "#f59e0b"};"></div>
+              </div>
+            </div>`
+          )
+          .join("");
 
     const uncertainNote = isUncertain
       ? `<div class="alert-banner alert-amber"><div><strong>Low Confidence / Ambiguous Image:</strong><ul class="result-list" style="margin-top:6px;">${listHtml(r.uncertain_reasons)}</ul></div></div>`
@@ -579,15 +590,18 @@
         </div>
 
         <div class="result-box">
-          <h4>B. Disease Detection &amp; Confidence</h4>
+          <h4>B. ${isVisual ? "Visual Tissue Screening" : "Disease Detection &amp; Confidence"}</h4>
           <p style="font-size:0.95rem; font-weight:700; color:#fff;">${escapeHtml(r.disease_name)}</p>
-          <div style="display:flex; align-items:center; gap:10px; margin-top:8px;">
-            <div style="flex:1; height:8px; border-radius:99px; background:rgba(255,255,255,0.1); overflow:hidden;">
-              <div style="width:${Math.min(100, r.confidence || 0)}%; height:100%; background:${isUncertain ? "#f59e0b" : isHealthy ? "#4ade80" : "#ef4444"};"></div>
-            </div>
-            <strong>${escapeHtml(r.confidence)}%</strong>
-          </div>
-          <small style="color:var(--text-muted); font-size:0.72rem;">Threshold: ${escapeHtml(r.confidence_threshold || 50)}%</small>
+          ${isVisual
+            ? `<small style="color:#fde68a; font-size:0.75rem;">Based strictly on measured leaf green / yellow / brown pixels (not a species-confirmed label).</small>`
+            : `<div style="display:flex; align-items:center; gap:10px; margin-top:8px;">
+                <div style="flex:1; height:8px; border-radius:99px; background:rgba(255,255,255,0.1); overflow:hidden;">
+                  <div style="width:${Math.min(100, r.confidence || 0)}%; height:100%; background:${isUncertain ? "#f59e0b" : isHealthy ? "#4ade80" : "#ef4444"};"></div>
+                </div>
+                <strong>${escapeHtml(r.confidence)}%</strong>
+              </div>
+              <small style="color:var(--text-muted); font-size:0.72rem;">Threshold: ${escapeHtml(r.confidence_threshold || 45)}%</small>`
+          }
         </div>
 
         <div class="result-box full">

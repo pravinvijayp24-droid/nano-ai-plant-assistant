@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 import database as db
 from knowledge_base import (
     REGIONAL_REFERENCE_DATA,
+    assess_leaf_tissue_condition,
     assess_sensor_stress,
     build_online_references,
     get_disease_profile,
@@ -285,36 +286,47 @@ async def predict_leaf(
             ],
         }
     elif is_uncertain:
+        # Real leaf PASSED Stage-1 non-leaf gate (so NOT a human face, paper, or object!),
+        # but exact species is outside the 14 PlantVillage lab crops or confidence was low.
+        # Give an HONEST visual tissue screening based strictly on real measured pixel ratios
+        # (never inventing a fake species like Apple or Strawberry!).
+        iq = raw_result.get("image_quality") or {}
+        tissue = assess_leaf_tissue_condition(iq)
         report = {
             **raw_result,
             "is_leaf": True,
-            "disclaimer": "Unable to reliably confirm the exact plant species or disease. To prevent giving the wrong diagnosis or wrong medicine, NO medicine is recommended.",
-            "affected_parts": "",
-            "impact": "",
-            "symptoms": [],
-            "prevention": [
-                "Place one single leaf against a plain neutral background in bright daylight.",
-                "Make sure spots, veins, and edges are sharp and uncropped (avoid watermarks or browser bars).",
-                "Our built-in offline ONNX model is trained on 14 crop species: Apple, Blueberry, Cherry, Corn (Maize), Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry, and Tomato.",
-            ],
-            "treatments": [],
-            "medicines_note": "No medicine is recommended until the plant species and disease are reliably confirmed. Consult a local agricultural officer (KVK) for confirmation.",
-            "recommended_medicines": [],
+            "status": "visual_screening",
+            "plant_name": "Plant Leaf (Species Outside Built-In 14 Crops)",
+            "disease_name": tissue["condition_title"],
+            "classification": tissue["classification"],
+            "disclaimer": (
+                "Visual foliage screening ONLY — exact plant species could not be matched confidently "
+                "against our 14 built-in PlantVillage crops (so no fake species name like Apple or Strawberry is shown). "
+                "Measured green/yellow/brown tissue ratios and safe general preventive guidance are shown below."
+            ),
+            "affected_parts": tissue["affected_parts"],
+            "impact": tissue["impact"],
+            "symptoms": tissue["symptoms"],
+            "prevention": tissue["prevention"],
+            "treatments": tissue["treatments"],
+            "medicines_note": tissue["medicines_note"],
+            "recommended_medicines": tissue["recommended_medicines"],
+            "find_shops_keyword": tissue["find_shops_keyword"],
             "online_references": {
                 "search_links": [
                     {
-                        "label": "Consult KVK / Agricultural Extension Guidance",
+                        "label": "Google Search — Leaf Browning / Yellowing Care",
+                        "url": "https://www.google.com/search?q=plant+leaf+brown+yellow+spots+safe+organic+treatment+ICAR+TNAU",
+                    },
+                    {
+                        "label": "Consult Nearest KVK Plant Clinic",
                         "url": "https://www.google.com/search?q=nearest+Krishi+Vigyan+Kendra+plant+disease+clinic+India",
-                    }
+                    },
                 ],
                 "wikipedia_summary": None,
                 "wikipedia_url": None,
             },
-            "action_plan": [
-                "Crop tightly onto the single affected leaf and re-scan in bright daylight.",
-                "If this is a different species (e.g., Tulsi, Neem, Banana, Mango, Hibiscus, Rice), configure GEMINI_API_KEY on the server to enable open-vocabulary online AI recognition.",
-                "Do NOT apply any chemical pesticide based on an unconfirmed scan — consult a local agronomist or KVK.",
-            ],
+            "action_plan": tissue["action_plan"],
         }
     elif gemini_g:
         kb = get_disease_profile(disease_name, is_healthy)
@@ -360,9 +372,9 @@ async def predict_leaf(
     saved_record = db.save_scan(
         image_filename=safe_name,
         image_url=image_url,
-        plant_name=raw_result.get("plant_name", "Unknown"),
-        disease_name=disease_name,
-        classification=raw_result.get("classification", "Uncertain"),
+        plant_name=report.get("plant_name", raw_result.get("plant_name", "Unknown")),
+        disease_name=report.get("disease_name", disease_name),
+        classification=report.get("classification", raw_result.get("classification", "Uncertain")),
         confidence=raw_result.get("confidence"),
         model_loaded=True,
         raw_label=raw_result.get("raw_label"),

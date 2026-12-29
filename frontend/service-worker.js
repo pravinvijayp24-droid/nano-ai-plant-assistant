@@ -8,7 +8,7 @@
  * - Never fakes AI disease detection offline — returns honest HTTP 503 JSON when offline.
  */
 
-const CACHE_NAME = "nano-ai-shell-v5";
+const CACHE_NAME = "nano-ai-shell-v6";
 const APP_SHELL_ASSETS = [
   "/",
   "/manifest.json",

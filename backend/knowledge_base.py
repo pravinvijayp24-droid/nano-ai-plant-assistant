@@ -763,6 +763,130 @@ def get_disease_profile(disease_name: str, is_healthy: bool) -> Dict[str, Any]:
     return DEFAULT_DISEASE_PROFILE
 
 
+def assess_leaf_tissue_condition(image_quality: Dict[str, Any]) -> Dict[str, Any]:
+    """Honest, pixel-measured foliage stress screening for valid real-world leaf photos
+    whose exact crop species falls outside the 14 PlantVillage lab classes.
+    Never invents a fake crop species (like Apple/Strawberry) or fake pesticide dosage!
+    """
+    green = float(image_quality.get("green_pixel_pct", 0.0))
+    yellow = float(image_quality.get("yellow_pixel_pct", 0.0))
+    brown = float(image_quality.get("brown_pixel_pct", 0.0))
+    foliage_total = max(green + yellow + brown, 0.1)
+
+    green_share = (green / foliage_total) * 100.0
+    yellow_share = (yellow / foliage_total) * 100.0
+    brown_share = (brown / foliage_total) * 100.0
+
+    by_id = {m["id"]: m for m in MEDICINES_DATA}
+
+    def pick_meds(ids: List[str]) -> List[Dict[str, Any]]:
+        return [
+            {
+                "id": by_id[mid]["id"],
+                "name": by_id[mid]["name"],
+                "category": by_id[mid]["category"],
+                "active_ingredient": by_id[mid]["active_ingredient"],
+                "precautions": by_id[mid]["precautions"],
+                "reference": by_id[mid]["reference"],
+            }
+            for mid in ids
+            if mid in by_id
+        ]
+
+    if brown_share >= 24.0:
+        return {
+            "condition_title": "Visible Leaf Browning / Necrotic Stress Pattern",
+            "classification": "Visual Stress Detected",
+            "affected_parts": f"Leaf blade tissue shows significant browning/dry areas ({brown:.1f}% brown vs {green:.1f}% green pixels measured).",
+            "impact": "Necrotic/brown tissue reduces active photosynthesis and may indicate fungal leaf spot/blight, leaf scorch, severe drought/heat stress, or aging senescence.",
+            "symptoms": [
+                f"Measured brown/necrotic pixel share: {brown_share:.1f}% of detected leaf tissue.",
+                f"Measured healthy green pixel share: {green_share:.1f}% of detected leaf tissue.",
+                f"Measured yellow/chlorotic pixel share: {yellow_share:.1f}% of detected leaf tissue.",
+            ],
+            "prevention": [
+                "Prune and dispose of heavily browned/dead leaves away from healthy foliage.",
+                "Water strictly at the soil root zone in the early morning — avoid wetting leaves late in the day.",
+                "Improve spacing and airflow around the plant to reduce prolonged leaf humidity.",
+                "Mulch soil lightly to prevent splash-borne fungal spores and retain steady root moisture.",
+            ],
+            "treatments": [
+                "Cultural (First Line): Isolate severely affected leaves and sanitize pruning shears.",
+                "Safe Biological/Organic Protection: Preventive Trichoderma viride or Neem oil (Azadirachtin) may help suppress common foliar stresses — follow official product labels.",
+                "Chemical Note: Do NOT apply strong synthetic chemical pesticides until the exact crop & disease are confirmed by a local agricultural officer (KVK) or Gemini Vision AI.",
+            ],
+            "recommended_medicines": pick_meds(["med-trichoderma", "med-neem-oil", "med-cultural-mulch"]),
+            "find_shops_keyword": "Trichoderma Neem oil",
+            "medicines_note": "Safe general biological/organic protection only — species-specific chemical fungicides require confirmed diagnosis by an agronomist or KVK.",
+            "action_plan": [
+                "Remove dry/browned damaged leaf sections cleanly and inspect nearby leaves.",
+                "Check soil moisture (neither bone-dry nor waterlogged) and sun/heat exposure.",
+                "Apply preventive cultural sanitation before considering any chemical spray.",
+                "Use 'Find Nearby Medicine Shops' below to locate local agro/bio-input stores, or add GEMINI_API_KEY on Render for exact species naming.",
+            ],
+        }
+    elif yellow_share >= 24.0:
+        return {
+            "condition_title": "Visible Leaf Yellowing / Chlorosis Pattern",
+            "classification": "Visual Stress Detected",
+            "affected_parts": f"Leaf surface shows noticeable yellowing/chlorosis ({yellow:.1f}% yellow vs {green:.1f}% green pixels measured).",
+            "impact": "Chlorosis reduces chlorophyll light absorption and commonly points to nitrogen/iron/micronutrient imbalance, overwatering/root stress, sucking pests, or early viral/fungal pressure.",
+            "symptoms": [
+                f"Measured yellow/chlorotic pixel share: {yellow_share:.1f}% of detected leaf tissue.",
+                f"Measured healthy green pixel share: {green_share:.1f}% of detected leaf tissue.",
+                f"Measured brown/necrotic pixel share: {brown_share:.1f}% of detected leaf tissue.",
+            ],
+            "prevention": [
+                "Check root drainage first — overwatering is a very common cause of leaf yellowing.",
+                "Inspect the underside of yellow leaves for whiteflies, aphids, or spider mites.",
+                "Apply balanced organic compost and consider a simple soil pH / nutrient test.",
+            ],
+            "treatments": [
+                "Cultural: Adjust watering frequency so top 2 cm of soil dries slightly between waterings.",
+                "Safe Biological/Organic Support: Cold-pressed Neem oil helps manage sap-sucking vectors; yellow sticky traps monitor whiteflies/aphids.",
+                "Nutrient Note: Avoid heavy chemical fertilizer guessing — verify soil pH and NPK needs with your local KVK.",
+            ],
+            "recommended_medicines": pick_meds(["med-neem-oil", "med-cultural-mulch"]),
+            "find_shops_keyword": "Neem oil organic compost",
+            "medicines_note": "Safe general vector/cultural care shown — confirm exact species & cause before using chemical treatments.",
+            "action_plan": [
+                "Inspect leaf undersides closely for tiny pests or webbing.",
+                "Check soil drainage and watering schedule.",
+                "Remove only fully yellowed older lower leaves if shading airflow.",
+                "Add GEMINI_API_KEY on Render if you want exact species-level AI diagnosis for any plant worldwide.",
+            ],
+        }
+    else:
+        return {
+            "condition_title": "Mostly Green Foliage (Preliminary Tissue Screening)",
+            "classification": "Visual Check — Mostly Green",
+            "affected_parts": f"Measured leaf tissue appears predominantly green ({green:.1f}% green, {yellow:.1f}% yellow, {brown:.1f}% brown pixels).",
+            "impact": "No widespread browning or yellowing dominates the visible leaf pixels, though subtle early lesions outside the 14 trained crops require closer inspection.",
+            "symptoms": [
+                f"Measured healthy green pixel share: {green_share:.1f}% of detected leaf tissue.",
+                f"Measured yellow/chlorotic pixel share: {yellow_share:.1f}% of detected leaf tissue.",
+                f"Measured brown/necrotic pixel share: {brown_share:.1f}% of detected leaf tissue.",
+            ],
+            "prevention": [
+                "Continue early-morning root-zone watering and good canopy spacing.",
+                "Inspect both upper and lower leaf surfaces once a week for tiny spots or pests.",
+                "Maintain balanced organic soil nutrition.",
+            ],
+            "treatments": [
+                "No chemical treatment needed based on visible green tissue coverage.",
+                "If subtle spots exist, take a sharper close-up photo in natural daylight and consult a local KVK officer.",
+            ],
+            "recommended_medicines": pick_meds(["med-cultural-mulch"]),
+            "find_shops_keyword": "plant nursery organic compost",
+            "medicines_note": "Avoid unnecessary pesticide spraying on predominantly green foliage.",
+            "action_plan": [
+                "Keep monitoring the plant weekly after rain or humid weather.",
+                "Take a tight close-up of any small spot if symptoms worsen.",
+                "For exact species identification of non-PlantVillage plants, add a free GEMINI_API_KEY on Render.",
+            ],
+        }
+
+
 def get_recommended_medicines(disease_name: str, is_healthy: bool) -> List[Dict[str, Any]]:
     """Return verified matching medicine/protection entries from MEDICINES_DATA."""
     if is_healthy:
