@@ -462,3 +462,36 @@ def delete_session(token: str) -> None:
     conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
     conn.commit()
     conn.close()
+
+
+def reset_user_password(email: str, new_password: str) -> Dict[str, Any]:
+    """Reset (or create if new) a website-only Nano AI password securely hashed with PBKDF2."""
+    email_clean = email.strip().lower()
+    now = datetime.now().isoformat(timespec="seconds")
+    conn = get_connection()
+    row = conn.execute("SELECT id, name, email, role FROM users WHERE email = ?", (email_clean,)).fetchone()
+    if not row:
+        # Auto-create website-only account cleanly if the email wasn't registered yet
+        auto_name = email_clean.split("@")[0].replace(".", " ").title() or "Farmer"
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
+            (auto_name, email_clean, hash_password(new_password), "farmer", now),
+        )
+        user_id = cur.lastrowid
+        user_info = {"id": user_id, "name": auto_name, "email": email_clean, "role": "farmer"}
+    else:
+        user_id = row["id"]
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (hash_password(new_password), user_id),
+        )
+        # Invalidate old sessions after password reset
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        user_info = {"id": user_id, "name": row["name"], "email": row["email"], "role": row["role"]}
+
+    token = secrets.token_urlsafe(32)
+    conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)", (token, user_id, now))
+    conn.commit()
+    conn.close()
+    return {"token": token, "user": user_info}

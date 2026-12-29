@@ -1074,10 +1074,25 @@
   function setGateMode(mode) {
     gateMode = mode;
     const isReg = mode === "register";
-    $("gateTabLogin")?.classList.toggle("active", !isReg);
+    const isReset = mode === "reset";
+    $("gateTabLogin")?.classList.toggle("active", mode === "login");
     $("gateTabRegister")?.classList.toggle("active", isReg);
     if ($("gateNameGroup")) $("gateNameGroup").style.display = isReg ? "block" : "none";
-    if ($("gateSubmitBtn")) $("gateSubmitBtn").textContent = isReg ? "Create Account & Open App →" : "Sign In & Open App →";
+    if ($("gatePassLabel")) {
+      $("gatePassLabel").textContent = isReset
+        ? "New Website Password (any 5+ letters/numbers)"
+        : "Website Password (NOT your email password)";
+    }
+    if ($("gateSubmitBtn")) {
+      $("gateSubmitBtn").textContent = isReset
+        ? "Set New Password & Open App →"
+        : isReg
+        ? "Create Account & Open App →"
+        : "Sign In & Open App →";
+    }
+    if ($("gateForgotBtn")) {
+      $("gateForgotBtn").style.display = isReset ? "none" : "inline";
+    }
     if ($("gateErrorMsg")) $("gateErrorMsg").style.display = "none";
   }
 
@@ -1292,6 +1307,7 @@
     // Full-screen Login Gate tabs & form
     $("gateTabLogin")?.addEventListener("click", () => setGateMode("login"));
     $("gateTabRegister")?.addEventListener("click", () => setGateMode("register"));
+    $("gateForgotBtn")?.addEventListener("click", () => setGateMode("reset"));
     $("gateAuthForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const errBox = $("gateErrorMsg");
@@ -1301,23 +1317,25 @@
       const pass = $("gatePassword").value;
       const name = $("gateName").value.trim();
       if (pass.length < 5) {
-        errBox.textContent = "Password must be at least 5 characters long.";
+        errBox.textContent = "Website password must be at least 5 letters or characters.";
         errBox.style.display = "block";
         return;
       }
       btn.disabled = true;
       try {
-        const res = gateMode === "register"
+        const res = gateMode === "reset"
+          ? await NanoAPI.resetPassword(email, pass)
+          : gateMode === "register"
           ? await NanoAPI.register(name, email, pass)
           : await NanoAPI.login(email, pass);
         NanoAPI.setToken(res.token);
         state.user = res.user;
         updateAuthButton();
         hideAuthGate();
-        showToast(`Welcome, ${res.user.name}!`);
+        showToast(gateMode === "reset" ? `New password saved! Welcome, ${res.user.name}!` : `Welcome, ${res.user.name}!`);
       } catch (err) {
         if (gateMode === "login" && /invalid email or password/i.test(err.message)) {
-          errBox.innerHTML = `Invalid email or password. <strong>New user?</strong> Tap <strong>Create Account</strong> above to register with this email &amp; 5+ letter password.`;
+          errBox.innerHTML = `Wrong website password or new email. Tap <strong>Create Account</strong> or <strong>Forgot password?</strong> below to set a new website-only password (5+ chars).`;
         } else {
           errBox.textContent = err.message;
         }

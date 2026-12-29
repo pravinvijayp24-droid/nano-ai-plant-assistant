@@ -143,6 +143,8 @@
       requestJson("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
     register: (name, email, password) =>
       requestJson("/api/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) }),
+    resetPassword: (email, new_password) =>
+      requestJson("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email, new_password }) }),
     me: () => requestJson("/api/auth/me"),
     logout: () => requestJson("/api/auth/logout", { method: "POST" }),
     predict: uploadPredict,

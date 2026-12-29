@@ -125,6 +125,11 @@ class LoginPayload(BaseModel):
     password: str
 
 
+class ResetPasswordPayload(BaseModel):
+    email: str = Field(..., min_length=5, max_length=120)
+    new_password: str = Field(..., min_length=5, max_length=128)
+
+
 class SensorPayload(BaseModel):
     node_id: str = Field(default="NANO-NODE-01", max_length=40)
     soil_moisture: float = Field(..., ge=0, le=100)
@@ -513,3 +518,8 @@ def logout(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any
     if token:
         db.delete_session(token)
     return {"logged_out": True}
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(payload: ResetPasswordPayload) -> Dict[str, Any]:
+    return db.reset_user_password(payload.email, payload.new_password)
