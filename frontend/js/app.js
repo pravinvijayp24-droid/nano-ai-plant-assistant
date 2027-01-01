@@ -145,7 +145,7 @@
       bannerWrap.innerHTML = `
         <div class="alert-banner alert-green">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;"><path d="M20 6L9 17l-5-5"/></svg>
-          <div><strong>2-Stage Real AI Active:</strong> First checks that your photo is a genuine plant leaf (rejects human faces, white paper, screens &amp; objects with <strong>zero medicines</strong>). Then runs <code>${escapeHtml(m.model_file || "plant_disease_model.onnx")}</code> (threshold ${Math.round((m.confidence_threshold || 0.45) * 100)}%) across 14 supported crops: Apple, Blueberry, Cherry, Corn, Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry &amp; Tomato.</div>
+          <div><strong>2-Stage Real AI Active:</strong> First checks that your photo is a genuine plant leaf (rejects human faces, white paper, screens &amp; objects with <strong>zero medicines</strong>). Then runs <code>${escapeHtml(m.model_file || "plant_disease_model.onnx")}</code> (threshold ${Math.round((m.confidence_threshold || 0.40) * 100)}%) across 14 supported crops: Apple, Blueberry, Cherry, Corn, Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry &amp; Tomato.</div>
         </div>
       `;
     } else {
@@ -334,11 +334,17 @@
       loadDashboardStats();
 
       if (report.model_loaded) {
-        showToast(
-          report.status === "uncertain"
+        const msg =
+          report.status === "not_a_leaf"
+            ? report.title || "Not a plant leaf — please scan properly."
+            : report.status === "visual_screening"
+            ? `Visual check saved: ${report.disease_name}`
+            : report.status === "uncertain"
             ? "Result uncertain — please inspect framing recommendations."
-            : `Analysis saved: ${report.plant_name} (${report.confidence}%)`,
-          report.status === "uncertain" ? "amber" : "info"
+            : `Analysis saved: ${report.plant_name} (${report.confidence}%)`;
+        showToast(
+          msg,
+          report.status === "not_a_leaf" ? "error" : report.status === "success" ? "info" : "amber"
         );
       } else {
         showToast("Image quality checked & saved. No AI model loaded yet.", "amber");

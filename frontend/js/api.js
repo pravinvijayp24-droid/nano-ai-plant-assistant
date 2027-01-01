@@ -100,7 +100,7 @@
         reject(new Error("Prediction request timed out. Please try a smaller image."));
       });
 
-      xhr.timeout = 45000;
+      xhr.timeout = 90000;
       const form = new FormData();
       form.append("file", file);
       xhr.send(form);

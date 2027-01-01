@@ -793,12 +793,12 @@ def assess_leaf_tissue_condition(image_quality: Dict[str, Any]) -> Dict[str, Any
             if mid in by_id
         ]
 
-    if brown_share >= 24.0:
+    if brown >= 3.5 or brown_share >= 8.0:
         return {
-            "condition_title": "Visible Leaf Browning / Necrotic Stress Pattern",
+            "condition_title": "Visible Leaf Spotting / Browning Stress Pattern",
             "classification": "Visual Stress Detected",
-            "affected_parts": f"Leaf blade tissue shows significant browning/dry areas ({brown:.1f}% brown vs {green:.1f}% green pixels measured).",
-            "impact": "Necrotic/brown tissue reduces active photosynthesis and may indicate fungal leaf spot/blight, leaf scorch, severe drought/heat stress, or aging senescence.",
+            "affected_parts": f"Leaf blade tissue shows brown/dry spotting areas ({brown:.1f}% brown vs {green:.1f}% green pixels measured).",
+            "impact": "Necrotic/brown spots reduce active photosynthesis and commonly indicate early fungal leaf spot/blight, leaf scorch, pest damage, or drought/heat stress.",
             "symptoms": [
                 f"Measured brown/necrotic pixel share: {brown_share:.1f}% of detected leaf tissue.",
                 f"Measured healthy green pixel share: {green_share:.1f}% of detected leaf tissue.",
@@ -825,7 +825,7 @@ def assess_leaf_tissue_condition(image_quality: Dict[str, Any]) -> Dict[str, Any
                 "Use 'Find Nearby Medicine Shops' below to locate local agro/bio-input stores, or add GEMINI_API_KEY on Render for exact species naming.",
             ],
         }
-    elif yellow_share >= 24.0:
+    elif yellow >= 5.0 or yellow_share >= 12.0:
         return {
             "condition_title": "Visible Leaf Yellowing / Chlorosis Pattern",
             "classification": "Visual Stress Detected",

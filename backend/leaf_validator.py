@@ -294,7 +294,7 @@ class LeafValidator:
             )
 
         # 6) Extremely blurry photo
-        if px["sharpness"] < 20.0:
+        if px["sharpness"] < 10.0:
             return self._reject(
                 reason_code="too_blurry",
                 title="Photo Is Too Blurry — Please Scan Properly",
